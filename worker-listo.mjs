@@ -1,6 +1,26 @@
 const TZ = "America/Monterrey";
-const PRIMER_DIA = "2026-12-02";
+const PRIMER_DIA = "2026-11-27";
 const TOTAL = 24;
+const POSICION_CON_CUPON_FIGS = 10;
+
+// Cada entrada es una fecha desde PRIMER_DIA. Los números son posiciones
+// (base 1) del secreto CODES; null indica que ese día no se libera un regalo.
+const ORDEN_PREDETERMINADO = [
+  1, 3, 5, 8, 9, 14, 15, 10, 16, 19, 20, 21, // 27 nov–8 dic: envueltos
+  null, null, null, // 9–11 dic
+  11, // 12 dic: Luztopía
+  12, // 13 dic: pijama
+  13, // 14 dic: casita de jengibre
+  2,  // 15 dic: suéter
+  24, // 16 dic: M30
+  22, // 17 dic: postal
+  23, // 18 dic: carta
+  18, // 19 dic: luz y brochas
+  4,  // 20 dic: funda de cámara
+  6,  // 21 dic: cargador
+  17, // 22 dic: charm + envuelto
+  7,  // 23 dic: clicker + envuelto
+];
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -26,8 +46,42 @@ function numeroDeDia(fecha) {
   return Math.floor((actual - inicio) / 86400000) + 1;
 }
 
-function disponibles(dia, abiertos) {
-  return Math.max(0, Math.min(dia, TOTAL) - abiertos);
+function leerCalendario(env) {
+  const codigos = (env.CODES || "").split(",").map(codigo => codigo.trim()).filter(Boolean);
+  const permitidos = new Set(codigos);
+  if (codigos.length !== TOTAL || permitidos.size !== TOTAL) return null;
+
+  let plan;
+  try {
+    plan = env.GIFT_SCHEDULE
+      ? JSON.parse(env.GIFT_SCHEDULE)
+      : Object.fromEntries(ORDEN_PREDETERMINADO.map((posicion, dia) => [
+        new Date(Date.parse(PRIMER_DIA) + dia * 86400000).toISOString().slice(0, 10),
+        codigos[posicion - 1],
+      ]).filter(([, codigo]) => codigo !== undefined));
+  } catch {
+    return null;
+  }
+  if (!plan || typeof plan !== "object" || Array.isArray(plan)) return null;
+  const fechas = Object.entries(plan).sort(([a], [b]) => a.localeCompare(b));
+  if (!Object.hasOwn(plan, PRIMER_DIA)) return null;
+  const programados = new Set();
+  for (const [fecha, codigo] of fechas) {
+    const instante = new Date(fecha + "T00:00:00Z");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !Number.isFinite(+instante) ||
+        instante.toISOString().slice(0, 10) !== fecha || fecha < PRIMER_DIA ||
+        !permitidos.has(codigo) || programados.has(codigo)) return null;
+    programados.add(codigo);
+  }
+  return { codigos, fechas };
+}
+
+function regalosPendientes(calendario, estado, fecha) {
+  if (!calendario) return [];
+  const usados = new Set(Object.entries(estado.regalos).map(([id, turno]) =>
+    estado.codigosApertura[id] || calendario.codigos[turno - 1]
+  ));
+  return calendario.fechas.filter(([dia, codigo]) => dia <= fecha && !usados.has(codigo));
 }
 
 async function leerEstado(env) {
@@ -36,6 +90,7 @@ async function leerEstado(env) {
   estado.regalos ||= {};
   estado.dias ||= {};
   estado.fechasApertura ||= {};
+  estado.codigosApertura ||= {};
   return estado;
 }
 
@@ -52,7 +107,11 @@ export default {
     }
     const ruta = new URL(request.url).pathname;
     if (env.ADMIN_CODE && env.ADMIN_CODE !== env.ACCESS_CODE && body?.acceso === env.ADMIN_CODE) {
-      if (ruta === "/estado") return json({ ok: true, modo: "invitado" });
+      if (ruta === "/estado") {
+        const calendario = leerCalendario(env);
+        return json({ ok: true, modo: "invitado", total: TOTAL,
+          fechasRegalos: calendario?.fechas.map(([fecha]) => fecha) ?? [] });
+      }
       return json({ ok: false, reason: "vista_previa" }, 403);
     }
 
@@ -63,8 +122,7 @@ export default {
     const fecha = env.TEST_DATE || fechaMonterrey(new Date());
     const dia = numeroDeDia(fecha);
     const estado = await leerEstado(env);
-    const abiertos = Object.keys(estado.regalos).length;
-    const pendientes = disponibles(dia, abiertos);
+    const calendario = leerCalendario(env);
 
     function estadoPublico() {
       return {
@@ -73,7 +131,8 @@ export default {
         dia,
         regalos: estado.regalos,
         fechasApertura: estado.fechasApertura,
-        disponibles: disponibles(dia, Object.keys(estado.regalos).length),
+        total: TOTAL,
+        disponibles: regalosPendientes(calendario, estado, fecha).length,
       };
     }
 
@@ -88,17 +147,25 @@ export default {
         return json({ ok: true, yaAbierto: true, diaApertura: estado.regalos[regalo], estado: estadoPublico() });
       }
       if (dia < 1) return json({ ok: false, reason: "aun_no" });
-      if (!pendientes) return json({ ok: false, reason: "limite" });
-
-      const codigos = (env.CODES || "").split(",").map(s => s.trim()).filter(Boolean);
-      if (codigos.length !== TOTAL) return json({ ok: false, reason: "config" }, 500);
-
-      const turno = abiertos + 1;
+      if (!calendario) return json({ ok: false, reason: "config" }, 500);
+      const pendientes = regalosPendientes(calendario, estado, fecha);
+      // El regalo fechado para hoy tiene prioridad sobre los acumulados.
+      const siguiente = pendientes.find(([dia]) => dia === fecha) || pendientes[0];
+      if (!siguiente) return json({ ok: false, reason: "limite" });
+      const [, codigo] = siguiente;
+      const turno = Object.keys(estado.regalos).length + 1;
       estado.regalos[regalo] = turno;
       estado.dias[turno] = regalo;
       estado.fechasApertura[regalo] = fecha;
+      estado.codigosApertura[regalo] = codigo;
       await env.PROGRESO.put("estado", JSON.stringify(estado));
-      return json({ ok: true, codigo: codigos[turno - 1], estado: estadoPublico() });
+      return json({
+        ok: true,
+        codigo,
+        mensaje: codigo === calendario.codigos[POSICION_CON_CUPON_FIGS - 1]
+          ? "Extra · FIGS. Tu cupón te lo doy en persona." : undefined,
+        estado: estadoPublico(),
+      });
     }
 
     return json({ ok: false, reason: "ruta" }, 404);

@@ -376,7 +376,7 @@ body:has(#sala.intro) #vistaPrevia{visibility:hidden}
     <button id="radioBoton" type="button" aria-label="Abrir Christmas Radio" aria-haspopup="dialog" aria-controls="radioPanel" aria-expanded="false">
       <span class="radioCarcasa" aria-hidden="true"><span class="radioPantalla">♫</span></span>
     </button>
-    <button id="pila" type="button" aria-label="Ver los 24 regalos" aria-describedby="pilaDisponibles"><img src="img/monton-regalos.png" alt=""><span id="pilaDisponibles" aria-live="polite">0 disponibles</span></button>
+    <button id="pila" type="button" aria-label="Ver los regalos" aria-describedby="pilaDisponibles"><img src="img/monton-regalos.png" alt=""><span id="pilaDisponibles" aria-live="polite">0 disponibles</span></button>
     </div>
    </div>
   </div>
@@ -425,7 +425,7 @@ body:has(#sala.intro) #vistaPrevia{visibility:hidden}
 
 <section id="zoomRegalos" role="dialog" aria-modal="true" aria-labelledby="tituloRegalos">
   <header id="zoomCabecera">
-    <div><h2 id="tituloRegalos">Tus regalos</h2><p>Uno al día, chifis</p></div>
+    <div><h2 id="tituloRegalos">Tus regalos</h2><p>Abre los regalos disponibles, chifis</p></div>
     <button id="cerrarZoom" type="button" aria-label="Cerrar regalos">×</button>
   </header>
   <div id="zoomScroll"><div id="regalos" aria-label="Regalos"></div></div>
@@ -446,8 +446,8 @@ body:has(#sala.intro) #vistaPrevia{visibility:hidden}
 /* ===== Configuración ===== */
 const API = "https://grana-roja-api.jmiguel-moctezuma.workers.dev";
 const INICIO_DECORACION = "2026-11-21";
-const FECHA_SANTA = "2026-12-01";
-const PRIMER_DIA_REGALOS = "2026-12-02";
+const FECHA_SANTA = "2026-11-27";
+const PRIMER_DIA_REGALOS = "2026-11-27";
 const NAVIDAD = new Date("2026-12-25T00:00:00-06:00");   // medianoche en Monterrey
 const TEXTO_CONTADOR = "Días para Navidad";             // TODO: texto posterior al 1 de diciembre (pendiente)
 const TOTAL = 24;
@@ -522,7 +522,13 @@ async function validar(){
     if(!e.ok){ throw new Error(e.reason || "error"); }
     vistaInvitado = e.modo === "invitado";
     if(vistaInvitado){
-      estado = { fecha: INICIO_DECORACION, dia: diasDesde(PRIMER_DIA_REGALOS, INICIO_DECORACION) + 1, regalos: {}, fechasApertura: {} };
+      estado = { fecha: INICIO_DECORACION, dia: diasDesde(PRIMER_DIA_REGALOS, INICIO_DECORACION) + 1,
+        regalos: {}, fechasApertura: {}, total: e.total, fechasRegalos: e.fechasRegalos };
+      const ultimaFecha = e.fechasRegalos?.at(-1);
+      if(ultimaFecha){
+        const control = $("fechaDeslizador");
+        control.max = Math.max(Number(control.max), diasDesde(INICIO_DECORACION, ultimaFecha) + 1);
+      }
       acceso = "";
       $("codigo").value = "";
     }else{
@@ -755,7 +761,7 @@ function pintarSala(){
 }
 
 /* ===== Regalos ===== */
-// Cada regalo (1–24) tiene siempre el mismo color y forma: 12 combinaciones, cada una dos veces
+// Cada caja conserva su color y forma entre visitas.
 function aspectoRegalo(i){
   const combo = (i * 5 + Math.floor((i - 1) / 12) * 7) % 12;
   return { color: COLORES[combo % 4], forma: FORMAS[Math.floor(combo / 4)] };
@@ -774,10 +780,17 @@ $("pila").addEventListener("click",abrirZoom);
 $("cerrarZoom").addEventListener("click",cerrarZoom);
 document.addEventListener("keydown",e=>{if(e.key==="Escape" && $("zoomRegalos").classList.contains("ver")) cerrarZoom();});
 
+function regalosDisponibles(){
+  const liberados = Array.isArray(estado.fechasRegalos)
+    ? estado.fechasRegalos.filter(fecha => fecha <= estado.fecha).length
+    : Math.min(estado.dia, estado.total ?? TOTAL);
+  return estado.disponibles ?? Math.max(0, liberados - Object.keys(estado.regalos).length);
+}
+
 function pintarRegalos(){
   const cont = $("regalos");
   cont.innerHTML = "";
-  for(let i=1;i<=TOTAL;i++){
+  for(let i=1;i<=(estado.total ?? TOTAL);i++){
     const {color,forma} = aspectoRegalo(i);
     const abierto = !!estado.regalos[i];
     if(abierto && !vistaInvitado && !estado.fechasApertura?.[i]) observarAperturaAnterior(i);
@@ -798,8 +811,7 @@ function pintarRegalos(){
     b.addEventListener("click",()=>tocar(Number(b.dataset.id),b));
     cont.appendChild(b);
   }
-  const abiertos = Object.keys(estado.regalos).length;
-  const disponibles = estado.disponibles ?? Math.max(0, Math.min(estado.dia, TOTAL) - abiertos);
+  const disponibles = regalosDisponibles();
   const burbuja = $("pilaDisponibles");
   const texto = disponibles + (disponibles === 1 ? " disponible" : " disponibles");
   if(burbuja.textContent !== texto) burbuja.textContent = texto;
@@ -828,7 +840,7 @@ async function tocar(id, boton){
 
     const turno = Object.keys(estado.regalos).length + 1;
     const r = vistaInvitado
-      ? (turno <= Math.min(estado.dia, TOTAL) ? {ok:true, codigo:"PRUEBA-" + turno} : {ok:false})
+      ? (regalosDisponibles() > 0 ? {ok:true, codigo:"PRUEBA-" + turno} : {ok:false})
       : await llamar("/abrir", {regalo:id});
 
     if(!r.ok && r.reason === "acceso"){ borrar("gr_acceso"); location.reload(); return; }
@@ -837,6 +849,7 @@ async function tocar(id, boton){
       boton.classList.add("deshace");
       await esperar(1000);
       $("etiqueta").textContent = r.codigo;
+      $("papelito").textContent = r.mensaje || "Espero tu review :p";
       $("veloCaja").classList.add("ver");
       await esperar(4800);
       $("veloCaja").classList.remove("ver");
@@ -855,7 +868,7 @@ async function tocar(id, boton){
     // Límite diario, día futuro o cualquier otro rechazo
     boton.classList.add("vibra");
     setTimeout(() => boton.classList.remove("vibra"), 500);
-    aviso("No te desesperes chifis");
+    aviso(r.reason === "config" ? "El calendario todavía se está preparando." : "No te desesperes chifis");
   }catch(e){
     aviso("Sin conexión. Intenta de nuevo.");
   }finally{
