@@ -94,10 +94,46 @@ async function leerEstado(env) {
   return estado;
 }
 
+const MAX_FOTO = 3 * 1024 * 1024;
+
+function esAdmin(acceso, env) {
+  return Boolean(env.ADMIN_CODE && env.ADMIN_CODE !== env.ACCESS_CODE && acceso === env.ADMIN_CODE);
+}
+
+async function cargarFoto(request, env) {
+  const longitud = Number(request.headers.get("Content-Length"));
+  if (longitud > MAX_FOTO + 64 * 1024) return json({ ok: false, reason: "tamano" }, 413);
+  let datos;
+  try {
+    datos = await request.formData();
+  } catch {
+    return json({ ok: false, reason: "cuerpo" }, 400);
+  }
+  if (!esAdmin(datos.get("acceso"), env)) return json({ ok: false, reason: "acceso" }, 403);
+  const turno = Number(datos.get("turno"));
+  if (!Number.isInteger(turno) || turno < 1 || turno > TOTAL) return json({ ok: false, reason: "foto" }, 400);
+  const archivo = datos.get("foto");
+  if (!(archivo instanceof Blob) || !archivo.size) return json({ ok: false, reason: "formato" }, 400);
+  if (archivo.size > MAX_FOTO) return json({ ok: false, reason: "tamano" }, 413);
+  const bytes = await archivo.arrayBuffer();
+  const inicio = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 12));
+  const coincide = (firma, offset = 0) => firma.every((byte, i) => inicio[offset + i] === byte);
+  const tipo = coincide([255, 216, 255]) ? "image/jpeg"
+    : coincide([137, 80, 78, 71, 13, 10, 26, 10]) ? "image/png"
+    : coincide([82, 73, 70, 70]) && coincide([87, 69, 66, 80], 8) ? "image/webp" : null;
+  if (!tipo) return json({ ok: false, reason: "formato" }, 400);
+  const id = Date.now() + "-" + crypto.randomUUID();
+  await env.PROGRESO.put("foto:" + turno + ":" + id, bytes, { metadata: { tipo } });
+  return json({ ok: true });
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     if (request.method !== "POST") return json({ ok: false, reason: "metodo" }, 405);
+
+    const ruta = new URL(request.url).pathname;
+    if (ruta === "/fotos/subir") return cargarFoto(request, env);
 
     let body;
     try {
@@ -105,12 +141,48 @@ export default {
     } catch {
       return json({ ok: false, reason: "cuerpo" }, 400);
     }
-    const ruta = new URL(request.url).pathname;
-    if (env.ADMIN_CODE && env.ADMIN_CODE !== env.ACCESS_CODE && body?.acceso === env.ADMIN_CODE) {
+    const admin = esAdmin(body?.acceso, env);
+    if (ruta === "/fotos/lista" || ruta === "/fotos/ver") {
+      if (!admin && (!env.ACCESS_CODE || body?.acceso !== env.ACCESS_CODE))
+        return json({ ok: false, reason: "acceso" }, 401);
+      const turno = Number(body.turno);
+      if (!Number.isInteger(turno) || turno < 1 || turno > TOTAL)
+        return json({ ok: false, reason: "foto" }, 400);
+      if (!admin) {
+        const estado = await leerEstado(env);
+        const id = Object.keys(estado.regalos).find(id => estado.regalos[id] === turno);
+        const fecha = env.TEST_DATE || fechaMonterrey(new Date());
+        if (!id || !estado.fechasApertura[id] || estado.fechasApertura[id] >= fecha)
+          return json({ ok: false, reason: "aun_no" }, 403);
+      }
+      const prefijo = "foto:" + turno + ":";
+      if (ruta === "/fotos/lista") {
+        const fotos = [];
+        let cursor;
+        do {
+          const resultado = await env.PROGRESO.list({ prefix: prefijo, cursor });
+          fotos.push(...resultado.keys.map(({name}) => name.slice(prefijo.length)));
+          cursor = resultado.list_complete ? undefined : resultado.cursor;
+        } while (cursor);
+        return json({ ok: true, fotos });
+      }
+      if (typeof body.foto !== "string" || !/^\d{13}-[a-f0-9-]{36}$/.test(body.foto))
+        return json({ ok: false, reason: "foto" }, 400);
+      const { value, metadata } = await env.PROGRESO.getWithMetadata(prefijo + body.foto, "arrayBuffer");
+      if (!value) return json({ ok: false, reason: "sin_foto" }, 404);
+      return new Response(value, { headers: {
+        ...CORS, "Content-Type": metadata.tipo, "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      } });
+    }
+    if (admin) {
       if (ruta === "/estado") {
         const calendario = leerCalendario(env);
-        return json({ ok: true, modo: "invitado", total: TOTAL,
-          fechasRegalos: calendario?.fechas.map(([fecha]) => fecha) ?? [] });
+        const estado = await leerEstado(env);
+        const fechasFotos = Object.fromEntries(Object.entries(estado.regalos)
+          .map(([id, turno]) => [turno, estado.fechasApertura[id]]));
+        return json({ ok: true, modo: "invitado", puedeSubirFotos: true, total: TOTAL,
+          fechasFotos, fechasRegalos: calendario?.fechas.map(([fecha]) => fecha) ?? [] });
       }
       return json({ ok: false, reason: "vista_previa" }, 403);
     }

@@ -200,10 +200,24 @@ img{-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-tou
 #caja{animation:aparece .5s ease both}
 #etiqueta{overflow-wrap:anywhere;font:600 clamp(1.65rem,8vw,2.65rem)/1.1 var(--serif)}
 #papelito{margin-top:.7rem;color:#694530;font:italic 1.08rem var(--serif)}
-#polaroid{width:min(17rem,78vw);padding:.8rem .8rem 1rem;background:#fbf8f0;color:#3a2a1a;text-align:center;font-family:var(--serif);transform:rotate(-2deg);box-shadow:0 .5rem 1.6rem rgba(0,0,0,.45)}
-#polaroid .foto{aspect-ratio:1;background:#d9d1c1;overflow:hidden}
-#polaroid img{width:100%;height:100%;object-fit:cover;display:block}
-#polaroid p{margin-top:.7rem;font-size:1.05rem}
+#abrirAlbum{position:absolute;top:calc(env(safe-area-inset-top) + .9rem);left:max(.7rem,env(safe-area-inset-left));z-index:8;
+  min-height:44px;padding:.55rem .75rem;border:1px solid var(--miel);border-radius:.65rem;background:#4a2e1bed;color:#fff0d3;font:600 .85rem var(--serif)}
+#sala.intro #abrirAlbum{visibility:hidden}
+#albumFotos{position:fixed;inset:0;margin:auto;width:min(40rem,calc(100% - 1.2rem));max-height:calc(100dvh - 2rem);
+  overflow:auto;overscroll-behavior:contain;padding:1.15rem;border:1px solid var(--miel);border-radius:1rem;
+  background:#332018;color:#fff0d3;box-shadow:0 1rem 2.8rem #140805a0;color-scheme:dark}
+#albumFotos::backdrop{background:#140805b5}
+#albumFotos header,#albumAcciones{display:flex;align-items:center;justify-content:space-between;gap:.55rem;flex-wrap:wrap}
+#albumFotos h2{font:600 1.6rem var(--serif)}
+#albumFotos button,#albumFotos select{min-height:44px;padding:.45rem .75rem;border:1px solid #bd9160;border-radius:.6rem;background:#502f24;color:inherit;font:inherit}
+#albumFotos button:disabled{opacity:.55}
+#albumFotos input{width:100%;padding:.55rem 0}
+#albumAcciones,#subirFotos,#albumEstado,#rejillaFotos{margin-top:1rem}
+#albumEstado{color:#f3d3a4;font-size:.9rem;min-height:1.2em}
+#rejillaFotos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.8rem}
+.fotoAlbum{margin:0;padding:.5rem .5rem .8rem;background:#fbf8f0;color:#3a2a1a;text-align:center;font-family:var(--serif)}
+.fotoAlbum img{display:block;width:100%;max-height:58vh;object-fit:contain;background:#e6ded0}
+.fotoAlbum figcaption{margin-top:.5rem}
 
 #aviso{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 3%);transform:translateX(-50%);z-index:20;padding:.6rem 1rem;border-radius:1rem;background:rgba(246,234,210,.92);color:var(--nogal);font-weight:600;opacity:0;transition:opacity .3s;pointer-events:none;text-align:center}
 #aviso.ver{opacity:1}
@@ -329,6 +343,7 @@ img{-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-tou
   font-size:.75rem;font-size:clamp(.68rem,3cqw,1.3rem);line-height:1;white-space:nowrap}
 #textoDialogo{left:28%;right:9%;top:51%;height:34%;color:#462619;
   font-size:.9rem;font-size:clamp(.83rem,4cqw,1.48rem);line-height:1.12}
+#narrador.mensaje-regalo #textoDialogo{top:49%;height:39%;font-size:clamp(.62rem,3.05cqw,1.25rem);line-height:1.08}
 .soloLectores{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #repetirIntro{min-height:44px;padding:0 .35rem;text-decoration:underline}
 #sala.intro #navegacion{visibility:hidden}
@@ -383,6 +398,7 @@ body:has(#sala.intro) #vistaPrevia{visibility:hidden}
   <nav id="navegacion" aria-label="Zonas de la cabaña"><button type="button" data-zona="0" aria-label="Ir al sofá"></button><button type="button" data-zona="1" aria-label="Ir al pino"></button><button type="button" data-zona="2" aria-label="Ir a la chimenea"></button></nav>
 
 
+  <button id="abrirAlbum" type="button" aria-haspopup="dialog">Fotos</button>
   <div id="contador" aria-live="off"><span id="contadorTexto">Días para Navidad</span><b id="contadorValor" role="timer" aria-label="Tiempo para Navidad">
     <span class="contadorUnidad" aria-hidden="true"><span class="contadorFicha">00</span><small>días</small></span>
     <span class="contadorUnidad" aria-hidden="true"><span class="contadorFicha">00</span><small>h</small></span>
@@ -435,9 +451,21 @@ body:has(#sala.intro) #vistaPrevia{visibility:hidden}
 <div class="velo" id="veloCaja">
   <div id="caja" class="etiquetaRegalo"><div id="etiqueta"></div><div id="papelito">Espero tu review :p</div></div>
 </div>
-<div class="velo" id="veloPolaroid">
-  <div id="polaroid"><div class="foto"><img id="polaroidImg" alt=""></div><p id="polaroidFecha"></p></div>
-</div>
+<dialog id="albumFotos" aria-labelledby="tituloAlbum">
+  <header><h2 id="tituloAlbum">Álbum de Navidad</h2><button id="cerrarAlbum" type="button" aria-label="Cerrar álbum">×</button></header>
+  <div id="albumAcciones">
+    <label for="turnoFoto">Apertura</label>
+    <select id="turnoFoto"></select>
+    <button id="exportarFotos" type="button" hidden>Descargar resumen</button>
+  </div>
+  <form id="subirFotos" hidden>
+    <label for="archivosFotos">Fotos para esta apertura</label>
+    <input id="archivosFotos" type="file" accept="image/jpeg,image/png,image/webp" multiple required>
+    <button id="enviarFotos" type="submit">Subir fotos</button>
+  </form>
+  <p id="albumEstado" role="status"></p>
+  <div id="rejillaFotos"></div>
+</dialog>
 
 <script>
 (function(){
@@ -463,6 +491,8 @@ let acceso = leer("gr_acceso") || "";
 let estado = null;          // regalos asigna un turno a cada caja; fechasApertura guarda la fecha real.
 let ocupado = false;
 let vistaInvitado = false;
+let puedeSubirFotos = false;
+let fechasFotosAdmin = {};
 const INTRO_COMPLETA = "gr_intro_completa";
 const SANTA_VISTO = "gr_santa_" + FECHA_SANTA;
 const movimientoReducido = matchMedia("(prefers-reduced-motion: reduce)");
@@ -521,6 +551,8 @@ async function validar(){
     const e = await llamar("/estado");
     if(!e.ok){ throw new Error(e.reason || "error"); }
     vistaInvitado = e.modo === "invitado";
+    puedeSubirFotos = e.puedeSubirFotos === true;
+    fechasFotosAdmin = e.fechasFotos || {};
     if(vistaInvitado){
       estado = { fecha: INICIO_DECORACION, dia: diasDesde(PRIMER_DIA_REGALOS, INICIO_DECORACION) + 1,
         regalos: {}, fechasApertura: {}, total: e.total, fechasRegalos: e.fechasRegalos };
@@ -529,7 +561,6 @@ async function validar(){
         const control = $("fechaDeslizador");
         control.max = Math.max(Number(control.max), diasDesde(INICIO_DECORACION, ultimaFecha) + 1);
       }
-      acceso = "";
       $("codigo").value = "";
     }else{
       estado = e;
@@ -778,7 +809,7 @@ function cerrarZoom(){
 }
 $("pila").addEventListener("click",abrirZoom);
 $("cerrarZoom").addEventListener("click",cerrarZoom);
-document.addEventListener("keydown",e=>{if(e.key==="Escape" && $("zoomRegalos").classList.contains("ver")) cerrarZoom();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape" && !$("albumFotos").open && $("zoomRegalos").classList.contains("ver")) cerrarZoom();});
 
 function regalosDisponibles(){
   const liberados = Array.isArray(estado.fechasRegalos)
@@ -833,7 +864,7 @@ async function tocar(id, boton){
     // Regalo ya abierto: Polaroid solo a partir del día siguiente
     if(turnoAnterior){
       const fechaApertura = estado.fechasApertura?.[id] || observarAperturaAnterior(id);
-      if(fechaApertura < estado.fecha) mostrarPolaroid(turnoAnterior, fechaApertura);
+      if(fechaApertura < estado.fecha) abrirAlbum(turnoAnterior);
       else aviso("La Polaroid estará disponible al día siguiente.");
       return;
     }
@@ -860,6 +891,17 @@ async function tocar(id, boton){
         estado = r.estado || await llamar("/estado");
       }
       pintarRegalos();
+      if(estado.regalos[id] === 1){
+        cerrarZoom();
+        detenerSanta();
+        const marco = $("narrador");
+        marco.classList.add("mensaje-regalo");
+        try{
+          await decir("Este es tu calendario de adviento cosi, espero te emocione tanto como me emociona darte esta sorpresa. Te amo").terminado;
+        }finally{
+          marco.classList.remove("mensaje-regalo");
+        }
+      }
       return;
     }
 
@@ -886,15 +928,191 @@ function observarAperturaAnterior(id){
   return fecha;
 }
 
-function mostrarPolaroid(turno, fechaApertura){
-  const img = $("polaroidImg");
-  img.style.visibility = "visible";
-  img.onerror = () => { img.style.visibility = "hidden"; };
-  img.src = "fotos/" + turno + ".jpg";
-  $("polaroidFecha").textContent = fechaDeDia(diasDesde(PRIMER_DIA_REGALOS, fechaApertura) + 1);
-  $("veloPolaroid").classList.add("ver");
+/* ===== Álbum ===== */
+let urlsAlbum = [];
+let cargaAlbum = 0;
+let procesandoAlbum = false;
+
+function aperturasAlbum(){
+  if(puedeSubirFotos) return Array.from({length:TOTAL}, (_, i) => [i+1, fechasFotosAdmin[i+1]]);
+  return Object.entries(estado.regalos).flatMap(([id, turno]) => {
+    const fecha = estado.fechasApertura?.[id] || observarAperturaAnterior(id);
+    return fecha < estado.fecha ? [[turno, fecha]] : [];
+  }).sort(([a], [b]) => a-b);
 }
-$("veloPolaroid").addEventListener("click", () => $("veloPolaroid").classList.remove("ver"));
+
+function etiquetaFoto(turno, fecha){
+  return "Apertura " + turno + (fecha ? " · " + fechaDeDia(diasDesde(PRIMER_DIA_REGALOS, fecha) + 1) : "");
+}
+
+function limpiarAlbum(){
+  for(const url of urlsAlbum) URL.revokeObjectURL(url);
+  urlsAlbum = [];
+  $("rejillaFotos").replaceChildren();
+}
+
+async function fotosDeApertura(turno){
+  const lista = await llamar("/fotos/lista", {turno});
+  if(!lista.ok && !["ruta", "aun_no"].includes(lista.reason)) throw new Error("lista");
+  const fotos = await Promise.all((lista.fotos || []).map(async foto => {
+      const respuesta = await fetch(API + "/fotos/ver", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({acceso, turno, foto})
+      });
+    if(!respuesta.ok) throw new Error("foto");
+    return respuesta.blob();
+  }));
+  // Conserva las fotos JPG que se hayan publicado con el sitio.
+  if(!fotos.length){
+    const local = await fetch("fotos/" + turno + ".jpg");
+    if(local.ok && local.headers.get("Content-Type")?.startsWith("image/")) fotos.push(await local.blob());
+  }
+  return fotos;
+}
+
+async function pintarAlbum(){
+  const carga = ++cargaAlbum;
+  limpiarAlbum();
+  const turno = Number($("turnoFoto").value);
+  if(!turno){
+    $("albumEstado").textContent = "Las fotos aparecen al día siguiente de abrir un regalo.";
+    return;
+  }
+  $("albumEstado").textContent = "Cargando fotos…";
+  try{
+    const fotos = await fotosDeApertura(turno);
+    if(carga !== cargaAlbum || !$("albumFotos").open) return;
+    const texto = $("turnoFoto").selectedOptions[0].textContent;
+    fotos.forEach((blob, i) => {
+      const tarjeta = document.createElement("figure");
+      tarjeta.className = "fotoAlbum";
+      const img = document.createElement("img");
+      img.alt = "Foto " + (i+1) + " de " + texto.toLowerCase();
+      img.src = URL.createObjectURL(blob);
+      urlsAlbum.push(img.src);
+      const pie = document.createElement("figcaption");
+      pie.textContent = texto + (fotos.length > 1 ? " · Foto " + (i+1) : "");
+      tarjeta.append(img, pie);
+      $("rejillaFotos").append(tarjeta);
+    });
+    $("albumEstado").textContent = fotos.length ? "" : "Todavía no hay fotos para esta apertura.";
+  }catch{
+    if(carga === cargaAlbum) $("albumEstado").textContent = "No pude cargar las fotos. Intenta de nuevo.";
+  }
+}
+
+function abrirAlbum(turno){
+  const aperturas = aperturasAlbum();
+  const selector = $("turnoFoto");
+  selector.replaceChildren(...aperturas.map(([numero, fecha]) => new Option(etiquetaFoto(numero, fecha), numero)));
+  selector.disabled = !aperturas.length;
+  if(turno && aperturas.some(([numero]) => numero === turno)) selector.value = turno;
+  $("subirFotos").hidden = !puedeSubirFotos;
+  $("exportarFotos").hidden = !puedeSubirFotos && aperturas.length < TOTAL;
+  $("albumFotos").showModal();
+  pintarAlbum();
+}
+
+$("abrirAlbum").addEventListener("click", () => abrirAlbum());
+$("cerrarAlbum").addEventListener("click", () => $("albumFotos").close());
+$("turnoFoto").addEventListener("change", pintarAlbum);
+$("albumFotos").addEventListener("close", () => {
+  cargaAlbum++;
+  limpiarAlbum();
+});
+
+$("subirFotos").addEventListener("submit", async evento => {
+  evento.preventDefault();
+  if(!puedeSubirFotos || procesandoAlbum) return;
+  const input = $("archivosFotos");
+  const archivos = Array.from(input.files);
+  const turno = $("turnoFoto").value;
+  if(!archivos.length || !turno) return;
+  if(archivos.some(archivo => archivo.size > 3 * 1024 * 1024)){
+    $("albumEstado").textContent = "Cada foto debe pesar hasta 3 MB.";
+    return;
+  }
+  procesandoAlbum = true;
+  $("enviarFotos").disabled = true;
+  let subidas = 0;
+  try{
+    for(const archivo of archivos){
+      $("albumEstado").textContent = "Subiendo foto " + (subidas+1) + " de " + archivos.length + "…";
+      const datos = new FormData();
+      datos.set("acceso", acceso);
+      datos.set("turno", turno);
+      datos.set("foto", archivo);
+      const r = await fetch(API + "/fotos/subir", { method:"POST", body:datos });
+      if(!r.ok) throw new Error("subida");
+      subidas++;
+    }
+    input.value = "";
+    await pintarAlbum();
+    if(!$("rejillaFotos").childElementCount && Number($("turnoFoto").value) === Number(turno))
+      $("albumEstado").textContent = "Se guardaron " + subidas + " fotos. Si aún no aparecen, vuelve a abrir el álbum en un momento.";
+  }catch{
+    input.value = "";
+    $("albumEstado").textContent = "Guardé " + subidas + " de " + archivos.length + ". Vuelve a seleccionar solo las que faltan en JPG, PNG o WebP.";
+  }finally{
+    procesandoAlbum = false;
+    $("enviarFotos").disabled = false;
+  }
+});
+
+function fotoEnTexto(blob){
+  return new Promise((resolve, reject) => {
+    const lector = new FileReader();
+    lector.onload = () => resolve(lector.result);
+    lector.onerror = reject;
+    lector.readAsDataURL(blob);
+  });
+}
+
+$("exportarFotos").addEventListener("click", async () => {
+  if(procesandoAlbum) return;
+  procesandoAlbum = true;
+  const boton = $("exportarFotos");
+  boton.disabled = true;
+  const partes = ['<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Así fue nuestro calendario</title><style>body{margin:2rem auto;padding:0 1rem;max-width:64rem;background:#f8f0e4;color:#402318;font-family:Georgia,serif}section{break-inside:avoid;margin-bottom:2rem}div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:1rem}img{width:100%;box-sizing:border-box;border:.5rem solid #fff;border-bottom-width:1.1rem}</style><h1>Así fue nuestro calendario</h1>'];
+  try{
+    let cantidad = 0;
+    let grupo = null;
+    for(const [turno, fecha] of aperturasAlbum()){
+      $("albumEstado").textContent = "Preparando resumen · apertura " + turno + "…";
+      const fotos = await fotosDeApertura(turno);
+      if(!fotos.length) continue;
+      cantidad += fotos.length;
+      const dia = fecha || turno;
+      if(grupo !== dia){
+        if(grupo !== null) partes.push("</div></section>");
+        grupo = dia;
+        const titulo = fecha ? fechaDeDia(diasDesde(PRIMER_DIA_REGALOS, fecha) + 1) : etiquetaFoto(turno);
+        partes.push("<section><h2>" + titulo + "</h2><div>");
+      }
+      for(const foto of fotos){
+        const fuente = await fotoEnTexto(foto);
+        partes.push('<img src="' + fuente + '" alt="Foto de la apertura ' + turno + '">');
+      }
+    }
+    if(!cantidad){
+      $("albumEstado").textContent = "Todavía no hay fotos para exportar.";
+      return;
+    }
+    partes.push("</div></section></html>");
+    const url = URL.createObjectURL(new Blob(partes, {type:"text/html;charset=utf-8"}));
+    const enlace = document.createElement("a");
+    enlace.href = url;
+    enlace.download = "resumen-grana-roja.html";
+    enlace.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    $("albumEstado").textContent = "Resumen listo · " + cantidad + " fotos.";
+  }catch{
+    $("albumEstado").textContent = "No pude preparar el resumen. Intenta de nuevo.";
+  }finally{
+    procesandoAlbum = false;
+    boton.disabled = false;
+  }
+});
 
 /* ===== Contador ===== */
 function iniciarContador(){
