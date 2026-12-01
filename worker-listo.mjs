@@ -1,36 +1,18 @@
 const TZ = "America/Monterrey";
 const PRIMER_DIA = "2026-11-27";
 const TOTAL = 24;
-const POSICION_CON_CUPON_FIGS = 10;
+const CODIGO_CON_CUPON_FIGS = "F52";
 
-// Cada entrada es una fecha desde PRIMER_DIA. Los números son posiciones
-// (base 1) del secreto CODES; null indica que ese día no se libera un regalo.
-const ORDEN_PREDETERMINADO = [
-  1, 3, 5, 8, 9, 14, 15, 10, 16, 19, 20, 21, // 27 nov–8 dic: envueltos
-  null, null, null, // 9–11 dic
-  11, // 12 dic: Luztopía
-  12, // 13 dic: pijama
-  13, // 14 dic: casita de jengibre
-  2,  // 15 dic: suéter
-  24, // 16 dic: M30
-  22, // 17 dic: postal
-  23, // 18 dic: carta
-  18, // 19 dic: luz y brochas
-  4,  // 20 dic: funda de cámara
-  6,  // 21 dic: cargador
-  17, // 22 dic: charm + envuelto
-  7,  // 23 dic: clicker + envuelto
-];
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
 };
 
-function json(data, status = 200) {
+function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", ...CORS },
+    headers: { "Content-Type": "application/json", ...CORS, ...headers },
   });
 }
 
@@ -51,18 +33,11 @@ function leerCalendario(env) {
   const permitidos = new Set(codigos);
   if (codigos.length !== TOTAL || permitidos.size !== TOTAL) return null;
 
-  let plan;
-  try {
-    plan = env.GIFT_SCHEDULE
-      ? JSON.parse(env.GIFT_SCHEDULE)
-      : Object.fromEntries(ORDEN_PREDETERMINADO.map((posicion, dia) => [
-        new Date(Date.parse(PRIMER_DIA) + dia * 86400000).toISOString().slice(0, 10),
-        codigos[posicion - 1],
-      ]).filter(([, codigo]) => codigo !== undefined));
-  } catch {
-    return null;
-  }
-  if (!plan || typeof plan !== "object" || Array.isArray(plan)) return null;
+  const inicio = Date.parse(PRIMER_DIA + "T00:00:00Z");
+  const plan = Object.fromEntries(codigos.map((codigo, indice) => [
+    new Date(inicio + indice * 86400000).toISOString().slice(0, 10),
+    codigo,
+  ]));
   const fechas = Object.entries(plan).sort(([a], [b]) => a.localeCompare(b));
   if (!Object.hasOwn(plan, PRIMER_DIA)) return null;
   const programados = new Set();
@@ -182,7 +157,10 @@ export default {
         const fechasFotos = Object.fromEntries(Object.entries(estado.regalos)
           .map(([id, turno]) => [turno, estado.fechasApertura[id]]));
         return json({ ok: true, modo: "invitado", puedeSubirFotos: true, total: TOTAL,
-          fechasFotos, fechasRegalos: calendario?.fechas.map(([fecha]) => fecha) ?? [] });
+          fechasFotos,
+          fechasRegalos: calendario?.fechas.map(([fecha]) => fecha) ?? [],
+          clavesVistaPrevia: calendario?.fechas ?? [],
+        }, 200, { "Cache-Control": "private, no-store" });
       }
       return json({ ok: false, reason: "vista_previa" }, 403);
     }
@@ -234,7 +212,7 @@ export default {
       return json({
         ok: true,
         codigo,
-        mensaje: codigo === calendario.codigos[POSICION_CON_CUPON_FIGS - 1]
+        mensaje: codigo === CODIGO_CON_CUPON_FIGS
           ? "Extra · FIGS. Tu cupón te lo doy en persona." : undefined,
         estado: estadoPublico(),
       });

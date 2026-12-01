@@ -555,7 +555,8 @@ async function validar(){
     fechasFotosAdmin = e.fechasFotos || {};
     if(vistaInvitado){
       estado = { fecha: INICIO_DECORACION, dia: diasDesde(PRIMER_DIA_REGALOS, INICIO_DECORACION) + 1,
-        regalos: {}, fechasApertura: {}, total: e.total, fechasRegalos: e.fechasRegalos };
+        regalos: {}, fechasApertura: {}, total: e.total, fechasRegalos: e.fechasRegalos,
+        clavesVistaPrevia: e.clavesVistaPrevia ?? [], clavesSimuladas: {} };
       const ultimaFecha = e.fechasRegalos?.at(-1);
       if(ultimaFecha){
         const control = $("fechaDeslizador");
@@ -761,6 +762,7 @@ function cambiarFechaPrevia(){
   if(fecha < estado.fecha){
     estado.regalos = {};
     estado.fechasApertura = {};
+    estado.clavesSimuladas = {};
   }
   estado.fecha = fecha;
   estado.dia = diasDesde(PRIMER_DIA_REGALOS, fecha) + 1;
@@ -854,6 +856,14 @@ function fechaDeDia(dia){
   return new Intl.DateTimeFormat("es-MX",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}).format(d);
 }
 
+function abrirRegaloDePrueba(){
+  const usadas = new Set(Object.values(estado.clavesSimuladas));
+  const pendientes = estado.clavesVistaPrevia.filter(([fecha, clave]) =>
+    fecha <= estado.fecha && !usadas.has(clave));
+  const siguiente = pendientes.find(([fecha]) => fecha === estado.fecha) || pendientes[0];
+  return siguiente ? {ok:true, codigo:siguiente[1]} : {ok:false};
+}
+
 async function tocar(id, boton){
   if(ocupado) return;
   ocupado = true;
@@ -871,7 +881,7 @@ async function tocar(id, boton){
 
     const turno = Object.keys(estado.regalos).length + 1;
     const r = vistaInvitado
-      ? (regalosDisponibles() > 0 ? {ok:true, codigo:"PRUEBA-" + turno} : {ok:false})
+      ? abrirRegaloDePrueba()
       : await llamar("/abrir", {regalo:id});
 
     if(!r.ok && r.reason === "acceso"){ borrar("gr_acceso"); location.reload(); return; }
@@ -887,6 +897,7 @@ async function tocar(id, boton){
       if(vistaInvitado){
         estado.regalos[id] = turno;
         estado.fechasApertura[id] = estado.fecha;
+        estado.clavesSimuladas[id] = r.codigo;
       }else{
         estado = r.estado || await llamar("/estado");
       }
