@@ -81,6 +81,14 @@ img{-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-tou
 }
 @keyframes nevar{to{background-position:var(--deriva) var(--caida)}}
 
+/* ---------- Lemito en la cabaña ---------- */
+#lemitoMascota{position:absolute;left:44%;bottom:30%;width:clamp(64px,8%,180px);z-index:6;
+  transform:translateX(-50%);padding:0;touch-action:manipulation}
+#lemitoMascota img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:contain;pointer-events:none}
+#lemitoMascota:focus-visible{outline:2px solid #fff1cb;outline-offset:3px;border-radius:1rem}
+#sala.intro #lemitoMascota{visibility:hidden}
+@media(prefers-reduced-motion:reduce){#lemitoMascota{display:none}}
+
 /* ---------- Objetos decorativos ---------- */
 .obj{position:absolute;display:none;line-height:0;user-select:none}
 .obj.hay{display:block}
@@ -388,6 +396,9 @@ body:has(#sala.intro) #vistaPrevia{visibility:hidden}
     <div class="obj" id="o7" data-n="7" aria-label="Chimenea encendida"><i class="brillo"></i><img src="img/obj-7-fuego.png" alt=""></div>
     <div class="obj" id="o8" data-n="8" aria-label="Calcetines navideños"><img src="img/calcetin-rojo.png" alt=""><img src="img/calcetin-rojo.png" alt=""></div>
     <div class="obj" id="o9" data-n="9" aria-label="Regalo decorativo"><img src="img/obj-9-regalo-decorativo.png" alt=""></div>
+    <button id="lemitoMascota" type="button" aria-label="Saludar a Lemito-zumi" hidden>
+      <img id="lemitoGif" alt="" draggable="false">
+    </button>
     <button id="radioBoton" type="button" aria-label="Abrir Christmas Radio" aria-haspopup="dialog" aria-controls="radioPanel" aria-expanded="false">
       <span class="radioCarcasa" aria-hidden="true"><span class="radioPantalla">♫</span></span>
     </button>
@@ -740,11 +751,49 @@ function diasDesde(base, fecha){
   return Math.floor((Date.parse(fecha) - Date.parse(base)) / 86400000);
 }
 
+const ACTIVIDADES_LEMITO = [
+  "Sleeping Reindeer Animation.gif",
+  "Animated Reindeer Reading and Turning Pages.gif",
+  "Chibi Reindeer Typing Animation.gif",
+  "Chibi Reindeer Daydream Animation.gif",
+  "Lemito-zumi Reindeer Reactions.gif",
+];
+const BESO_LEMITO = "Chibi Reindeer Kiss Animation.gif";
+const ULTIMA_ACTIVIDAD_LEMITO = "gr_ultima_actividad_lemito";
+
+function iniciarMascota(){
+  const mascota = $("lemitoMascota");
+  const imagen = $("lemitoGif");
+  let actividad;
+  let temporizador;
+
+  function elegirActividad(){
+    if(movimientoReducido.matches || actividad) return;
+    const ultima = leer(ULTIMA_ACTIVIDAD_LEMITO);
+    const opciones = ACTIVIDADES_LEMITO.filter(nombre => nombre !== ultima);
+    actividad = opciones[Math.floor(Math.random() * opciones.length)];
+    guardar(ULTIMA_ACTIVIDAD_LEMITO, actividad);
+    imagen.src = encodeURI(actividad);
+    precargar([encodeURI(BESO_LEMITO)]);
+  }
+
+  imagen.addEventListener("load", () => { mascota.hidden = false; });
+  imagen.addEventListener("error", () => { mascota.hidden = true; });
+  mascota.addEventListener("click", () => {
+    clearTimeout(temporizador);
+    imagen.src = encodeURI(BESO_LEMITO) + "#beso-" + Date.now();
+    temporizador = setTimeout(() => { imagen.src = encodeURI(actividad); }, 2400);
+  });
+  movimientoReducido.addEventListener("change", elegirActividad);
+  elegirActividad();
+}
+
 function entrarSala(){
   $("sala").hidden = false;
   $("bienvenida").classList.add("fuera");
   $("bienvenida").inert = true;
   configurarPanorama();
+  iniciarMascota();
   if(vistaInvitado) $("vistaPrevia").hidden = false;
   iniciarContador();
   if(vistaInvitado || !leer(INTRO_COMPLETA)){
